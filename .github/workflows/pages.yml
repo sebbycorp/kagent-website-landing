@@ -1,0 +1,128 @@
+# Publish the Hugo docs on GitHub Pages.
+# The marketing Worker stays on Cloudflare. This job builds docs-site/ only.
+name: GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Do not cancel a deploy that is already uploading.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.24"
+
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3.3.0
+        with:
+          hugo-version: "0.160.1"
+          extended: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+
+      # PostCSS and Tailwind live in docs-site/. The Next.js app is not built.
+      - name: Install docs dependencies
+        working-directory: docs-site
+        run: npm ci
+
+      # Same flags as `make build-docs`, with the project-site baseURL.
+      # hugo.yaml keeps canonifyURLs off so a subpath baseURL does not double
+      # the /docs prefix on relURL assets.
+      - name: Build Hugo docs
+        working-directory: docs-site
+        run: >-
+          hugo --config hugo.yaml
+          --baseURL https://sebbycorp.github.io/kagent-website-landing/docs/
+          --gc --minify
+
+      - name: Assemble Pages site
+        run: |
+          python3 - << 'PY'
+          import pathlib, re, shutil
+          public = pathlib.Path("docs-site/public")
+          site = pathlib.Path("site")
+          docs = site / "docs"
+          if site.exists():
+              shutil.rmtree(site)
+          shutil.copytree(public, docs)
+          # Frozen 0.x is published in git. Drop it from this upload only.
+          frozen = docs / "kagent" / "0.x"
+          if frozen.exists():
+              shutil.rmtree(frozen)
+          prefix = "/kagent-website-landing"
+          # Root-relative /docs/... in the HTML is the production mount.
+          # relURL links already include the project prefix; leave those alone,
+          # and leave https://kagent.dev/docs/ pointing at production.
+          pattern = re.compile(r"/docs/")
+          def rewrite(text):
+              def sub(match):
+                  start = match.start()
+                  window = text[max(0, start - 48):start]
+                  if "kagent.dev" in window or window.endswith("kagent-website-landing"):
+                      return match.group(0)
+                  if "://" in window[-10:]:
+                      return match.group(0)
+                  return prefix + match.group(0)
+              return pattern.sub(sub, text)
+          suffixes = {".html", ".css", ".js", ".json", ".xml", ".svg", ".txt"}
+          for path in docs.rglob("*"):
+              if path.is_file() and path.suffix.lower() in suffixes:
+                  original = path.read_text(encoding="utf-8", errors="surrogateescape")
+                  updated = rewrite(original)
+                  if updated != original:
+                      path.write_text(updated, encoding="utf-8", errors="surrogateescape")
+          (site / ".nojekyll").write_text("")
+          (site / "index.html").write_text(
+              "<!DOCTYPE html>\n"
+              "<html lang=\"en\">\n"
+              "<head>\n"
+              "<meta charset=\"utf-8\">\n"
+              "<title>kagent docs</title>\n"
+              "<link rel=\"canonical\" href=\"/kagent-website-landing/docs/kagent/latest/about/\">\n"
+              "<meta http-equiv=\"refresh\" content=\"0; url=/kagent-website-landing/docs/kagent/latest/about/\">\n"
+              "<script>location.replace(\"/kagent-website-landing/docs/kagent/latest/about/\")</script>\n"
+              "</head>\n"
+              "<body>\n"
+              "<p><a href=\"/kagent-website-landing/docs/kagent/latest/about/\">kagent docs</a></p>\n"
+              "</body>\n"
+              "</html>\n"
+          )
+          print("assembled", docs)
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
