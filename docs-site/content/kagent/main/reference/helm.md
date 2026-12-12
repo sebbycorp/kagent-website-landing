@@ -123,6 +123,12 @@ A Helm chart for kagent, built with Google ADK
 | global.imagePullSecrets | list | `[]` | Pull secrets for every pod. The chart merges this list (union) into each pod's own imagePullSecrets, so a local secret is never removed. Coverage matches imageRegistry above. |
 | global.imageRegistry | string | `""` | Registry that overrides every per-image registry when set. This is the air-gap mirror knob: one value redirects all images. Repository and tag stay per-image. For per-image control, leave this unset and set the per-image registry keys. Covers this chart's own images: controller, sandbox guest, ui, substrateWorkerPool.workerImage, and built-in Harness images (both packaged defaults and config.harnessImages overrides). The vendored subcharts kagent-tools adopts it when its pinned version bumps. |
 | global.watchNamespaces | list | `[]` | Namespace scope for the whole install. A non-empty list replaces ClusterRoles with Roles and scopes the controller's watch. Both derive from this one value, so they cannot disagree. Prefer this value over the per-surface keys. rbac.namespaces overrides it when the key is present. An explicit empty rbac.namespaces restores cluster-scoped RBAC. Mixing in config.kubernetes.watchNamespaces is validated: the watch must stay inside the RBAC scope. A watched namespace without a Role is a permanent Forbidden loop at runtime. |
+| harnesses | object | `{"claude":{"enabled":true},"codex":{"enabled":true},"enabled":false,"kagent":{"enabled":true},"snapshotLocation":"s3://ate-snapshots/kagent/"}` | Ready-to-use Harnesses in the release namespace, so Agents there can set spec.harnessRef without first writing a Harness. Each runs on substrateWorkerPool.name and uses the release's built-in runtime image (config.harnessImages), so the chart does not pin an image here. `kagent install` enables them together with the WorkerPool. Agents in other namespaces need their own Harness, because Agent.spec.harnessRef is namespace-local. |
+| harnesses.claude | object | `{"enabled":true}` | Render `claude-default`, a Harness for the Claude runtime. |
+| harnesses.codex | object | `{"enabled":true}` | Render `codex-default`, a Harness for the Codex runtime. |
+| harnesses.enabled | bool | `false` | Render the default Harnesses. Requires a WorkerPool named substrateWorkerPool.name in the release namespace (substrateWorkerPool.create or one managed outside the chart). |
+| harnesses.kagent | object | `{"enabled":true}` | Render `kagent-default`, a Harness for the kagent runtime. |
+| harnesses.snapshotLocation | string | `"s3://ate-snapshots/kagent/"` | Substrate snapshot location shared by the default Harnesses. The default matches the ate-snapshots bucket of Substrate's bundled RustFS. |
 | imagePullPolicy | string | `""` | Pull policy for all containers. Empty falls back to global.imagePullPolicy, then IfNotPresent. |
 | imagePullSecrets | list | `[]` |  |
 | ipv6 | object | false | Enable IPv6/dual-stack support. When true, configures all components for dual-stack (IPv4+IPv6) networking:   - nginx listens on both IPv4 and IPv6 (adds `listen [::]:8080`)   - Next.js binds to `::` instead of `0.0.0.0`   - Agent pods bind to `::` for dual-stack reachability Leave disabled on clusters where IPv6 is disabled at the kernel level. |
@@ -192,10 +198,10 @@ A Helm chart for kagent, built with Google ADK
 | providers.anthropic.provider | string | `"Anthropic"` |  |
 | providers.azureOpenAI.apiKeySecretKey | string | `"AZUREOPENAI_API_KEY"` |  |
 | providers.azureOpenAI.apiKeySecretRef | string | `"kagent-azure-openai"` |  |
-| providers.azureOpenAI.config.apiVersion | string | `"2023-05-15"` |  |
+| providers.azureOpenAI.config.apiVersion | string | `"2024-10-21"` |  |
 | providers.azureOpenAI.config.azureDeployment | string | `""` |  |
 | providers.azureOpenAI.config.azureEndpoint | string | `""` |  |
-| providers.azureOpenAI.model | string | `"gpt-4.1-mini"` |  |
+| providers.azureOpenAI.model | string | `"gpt-5-mini"` |  |
 | providers.azureOpenAI.provider | string | `"AzureOpenAI"` |  |
 | providers.default | string | `"openAI"` |  |
 | providers.gemini.apiKeySecretKey | string | `"GOOGLE_API_KEY"` |  |
@@ -212,7 +218,8 @@ A Helm chart for kagent, built with Google ADK
 | providers.ollama.provider | string | `"Ollama"` |  |
 | providers.openAI.apiKeySecretKey | string | `"OPENAI_API_KEY"` |  |
 | providers.openAI.apiKeySecretRef | string | `"kagent-openai"` |  |
-| providers.openAI.model | string | `"gpt-4.1-mini"` |  |
+| providers.openAI.config.apiFormat | string | `"responses"` | The Codex runtime requires the Responses API; the kagent runtime supports both. |
+| providers.openAI.model | string | `"gpt-5-mini"` |  |
 | providers.openAI.provider | string | `"OpenAI"` |  |
 | proxy.url | string | `""` |  |
 | rbac | object | `{}` |  |
@@ -229,6 +236,7 @@ A Helm chart for kagent, built with Google ADK
 | ui.annotations | object | `{}` | Additional annotations to add to the UI Deployment metadata |
 | ui.auth.ssoRedirectPath | string | `"/oauth2/start"` |  |
 | ui.basePath | string | `""` | Prefix a reverse proxy strips before forwarding, e.g. `/ui`; root-relative URLs such as `publicBackendUrl` get it too. With oauth2-proxy, set `OIDC_REDIRECT_URL` under it and restart oauth2-proxy after changing it. |
+| ui.enabled | bool | `true` | Deploy the UI. When false, no UI resources are rendered, regardless of the other `ui.*` settings. |
 | ui.env | list | `[]` | Extra environment variables for the UI container, applied after ConfigMap defaults. Entries stay in the Deployment to support valueFrom and $(VAR_NAME) expansion. An installed app extension's settings go here, named `KAGENT_UI_EXTENSION_*`; the container's entrypoint copies those onto `window.environmentVariables` for the browser to read. |
 | ui.externalUrl | string | "" (share tools return paths only) | Public-facing base URL of the UI (e.g. https://kagent.example.com). When set, the controller injects KAGENT_UI_URL into agent pods so that share link tools return full clickable URLs instead of relative paths. |
 | ui.httpRoute | object | `{"annotations":{},"enabled":false,"hostnames":[],"labels":{},"parentRefs":[],"rules":[]}` | Gateway API `HTTPRoute` for the UI. Requires the Gateway API CRDs (`gateway.networking.k8s.io/v1`) and an existing `Gateway` to attach to via `parentRefs`. Disabled by default; enable to front the UI with a Gateway API implementation (kgateway, Istio, Envoy Gateway, etc.) instead of the OpenShift Route or bundled oauth2-proxy. |
