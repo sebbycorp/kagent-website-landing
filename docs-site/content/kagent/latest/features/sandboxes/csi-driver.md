@@ -35,7 +35,7 @@ CSIDriverConfig.spec.driverName and CSIDriverConfig.spec.controllerEndpoint are 
    | Field | Required | Description |
    | ----- | -------- | ----------- |
    | `CSIDriverConfig.spec.driverName` | Yes | CSI driver name, such as `hostpath.csi.k8s.io`. Length is 1 to 63 characters: an optional `substrate.io/` prefix, then DNS labels separated by dots. It must match the StorageClass on ActorTemplate volumes. |
-   | `CSIDriverConfig.spec.controllerEndpoint` | Yes | gRPC endpoint of the CSI controller service. It must start with `tcp://` or `dns://`, such as `dns:///csi-service:9000` or `tcp://127.0.0.1:9000`. |
+   | `CSIDriverConfig.spec.controllerEndpoint` | Yes | String. gRPC endpoint of the CSI Controller service. It must be a network URI matching `^(tcp|dns)://.+$`, such as `dns:///csi-service:9000` or `tcp://127.0.0.1:9000`. The default is unset. |
    | `CSIDriverConfig.spec.nodeSocketOverride` | No | `unix://` path of the CSI node plugin socket on each worker. When the field is empty, the default is `unix:///var/lib/kubelet/plugins/[DriverName]/csi.sock`, where `[DriverName]` is `spec.driverName`. |
 
    `spec.tls` is optional. When `tls.enabled` is true, `tls.usePodIdentity` must be true and `tls.serverName` must be set. Manual certificates are not supported.
