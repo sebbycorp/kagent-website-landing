@@ -1,12 +1,13 @@
 ---
 title: API reference
-description: Look up every field in the kagent v1alpha3 custom resources, including Agent, AgentTemplate, Harness, SandboxTemplate, ModelConfig, and RemoteMCPServer.
+description: Look up every field in the kagent v1alpha3 custom resources, including Agent, AgentTemplate, Harness, SandboxTemplate, ModelConfig, and RemoteMCPServer, and in ate.dev/v1 CSIDriverConfig.
 weight: 10
 author: kagent.dev
 ---
 
 ## Packages
 - [api.kagent.dev/v1alpha3](#apikagentdevv1alpha3)
+- [ate.dev/v1](#atedevv1)
 
 ## api.kagent.dev/v1alpha3
 
@@ -1166,3 +1167,52 @@ _Appears in:_
 | --- | --- |
 | `ConfigMap` |  |
 | `Secret` |  |
+
+## ate.dev/v1
+
+CSIDriverConfig is the ate.dev/v1 kind in Agent Substrate v1.0.1. These docs are the latest track, kagent v1.0.2. The main track, kagent v1.1.0-beta1 with Agent Substrate v1.1.0-rc.3, has no CSIDriverConfig manifest.
+
+### Resource Types
+- [CSIDriverConfig](#csidriverconfig)
+
+#### CSIDriverConfig
+
+CSIDriverConfig is the Schema for the csidriverconfigs API.
+
+`apiVersion: ate.dev/v1`. `kind: CSIDriverConfig`. Scope is Cluster. The plural is `csidriverconfigs`. The short name is `csidriverconfig`. `kubectl get csidriverconfig` prints a Driver column from `.spec.driverName` and an Age column from `.metadata.creationTimestamp`.
+
+To register a driver, see [Register a CSI driver]({{< link path="features/sandboxes/csi-driver" >}}).
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `ate.dev/v1` | | |
+| `kind` _string_ | `CSIDriverConfig` | | |
+| `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. | | |
+| `spec` _object_ | spec defines the desired state of CSIDriverConfig. | | **Required** <br /> |
+
+#### CSIDriverConfig spec
+
+_Appears in:_
+- [CSIDriverConfig](#csidriverconfig)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `controllerEndpoint` _string_ | controllerEndpoint is the gRPC endpoint for the CSI Controller service. Must be a valid network URI (e.g. dns:///csi-service:9000 or tcp://127.0.0.1:9000). | | Pattern: `^(tcp\|dns)://.+$` <br />**Required** <br /> |
+| `driverName` _string_ | driverName is the standard CSI driver name (e.g. "hostpath.csi.k8s.io"). Matches the StorageClass referenced in ActorTemplate volume definitions. | | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^(substrate\.io/)?([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)$` <br />**Required** <br /> |
+| `nodeSocketOverride` _string_ | nodeSocketOverride is an optional override for the CSI Node service socket on the worker nodes. If empty, ATE defaults to unix:///var/lib/kubelet/plugins/[DriverName]/csi.sock. | | Pattern: `^unix://.+$` <br /> |
+| `tls` _object_ | tls configures TLS/mTLS for the connection to the ControllerEndpoint. | | |
+
+#### CSIDriverConfig tls
+
+_Appears in:_
+- [CSIDriverConfig spec](#csidriverconfig-spec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enabled` _boolean_ | enabled controls whether TLS is used. | | **Required** <br /> |
+| `serverName` _string_ | serverName specifies the expected server name (SAN) for TLS certificate verification. Required when TLS is enabled. | | |
+| `usePodIdentity` _boolean_ | usePodIdentity indicates whether to reuse Substrate's Pod Identity (SPIFFE) certificates. | | |
+
+_Validation (on `tls`):_
+- `tls.usePodIdentity` must be true when `tls.enabled` is true; manual certificates are not yet supported.
+- `tls.serverName` is required when `tls.enabled` is true.

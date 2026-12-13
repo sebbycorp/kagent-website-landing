@@ -37,8 +37,12 @@ CSIDriverConfig.spec.driverName and CSIDriverConfig.spec.controllerEndpoint are 
    | `CSIDriverConfig.spec.driverName` | Yes | String. Standard CSI driver name, such as `hostpath.csi.k8s.io`. Length is 1 to 63 characters: an optional `substrate.io/` prefix, then DNS labels separated by dots. It matches the StorageClass referenced in ActorTemplate volume definitions. The default is unset. |
    | `CSIDriverConfig.spec.controllerEndpoint` | Yes | String. gRPC endpoint of the CSI Controller service. It must be a network URI matching `^(tcp|dns)://.+$`, such as `dns:///csi-service:9000` or `tcp://127.0.0.1:9000`. The default is unset. |
    | `CSIDriverConfig.spec.nodeSocketOverride` | No | String. Optional override for the CSI Node service socket on the worker nodes. It must match `^unix://.+$`. If empty, ATE defaults to `unix:///var/lib/kubelet/plugins/[DriverName]/csi.sock`, where `[DriverName]` is `spec.driverName`. |
+   | `CSIDriverConfig.spec.tls` | No | Object. Configures TLS/mTLS for the connection to the ControllerEndpoint. The default is unset. |
+   | `CSIDriverConfig.spec.tls.enabled` | Yes, when `spec.tls` is set | Boolean. Controls whether TLS is used. The default is unset. |
+   | `CSIDriverConfig.spec.tls.serverName` | No | String. Expected server name (SAN) for TLS certificate verification. Required when `tls.enabled` is true. The default is unset. |
+   | `CSIDriverConfig.spec.tls.usePodIdentity` | No | Boolean. Reuses Substrate's Pod Identity (SPIFFE) certificates. When `tls.enabled` is true, this must be true. Manual certificates are not yet supported. The default is unset. |
 
-   `spec.tls` is optional. When `tls.enabled` is true, `tls.usePodIdentity` must be true and `tls.serverName` must be set. Manual certificates are not supported.
+   Patterns and the other validation rules are in the [API reference]({{< link path="reference/api-ref#csidriverconfig" >}}).
 
 2. Confirm the object is stored and the Driver column matches `spec.driverName`.
 
