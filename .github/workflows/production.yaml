@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'kagent-dev/kagent-website'
     runs-on: ubuntu-latest
     # actions: read lets the badge step download the doc-test results artifact.
     permissions:
