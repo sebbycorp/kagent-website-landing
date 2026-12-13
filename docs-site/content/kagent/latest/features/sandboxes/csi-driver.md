@@ -1,0 +1,54 @@
+---
+title: Register a CSI driver
+linkTitle: CSI driver
+description: Register a CSI driver with Agent Substrate so an ActorTemplate volume can use that driver's StorageClass.
+weight: 50
+author: kagent.dev
+---
+
+Register a CSI driver with Agent Substrate. You get a cluster-scoped CSIDriverConfig that names the driver and the controller endpoint Substrate uses when an ActorTemplate volume references that driver's StorageClass.
+
+## Before you begin
+
+1. Install kagent, which installs Agent Substrate and the `ate.dev/v1` CRDs. See [Install kagent]({{< link path="setup" >}}).
+2. Install the CSI driver on the cluster, and note the gRPC address of its controller service.
+3. Note the driver name. It has to match the StorageClass referenced in ActorTemplate volume definitions.
+
+## Create a CSIDriverConfig
+
+CSIDriverConfig.spec.driverName and CSIDriverConfig.spec.controllerEndpoint are required. CSIDriverConfig.spec.nodeSocketOverride is optional.
+
+1. Apply a CSIDriverConfig. This example uses the driver name and controller endpoint from the CRD description. Set both to the values for your driver.
+
+   ```yaml
+   kubectl apply -f - <<EOF
+   apiVersion: ate.dev/v1
+   kind: CSIDriverConfig
+   metadata:
+     name: hostpath
+   spec:
+     driverName: hostpath.csi.k8s.io
+     controllerEndpoint: dns:///csi-service:9000
+   EOF
+   ```
+
+   | Field | Required | Description |
+   | ----- | -------- | ----------- |
+   | `CSIDriverConfig.spec.driverName` | Yes | CSI driver name, such as `hostpath.csi.k8s.io`. Length is 1 to 63 characters: an optional `substrate.io/` prefix, then DNS labels separated by dots. It must match the StorageClass on ActorTemplate volumes. |
+   | `CSIDriverConfig.spec.controllerEndpoint` | Yes | gRPC endpoint of the CSI controller service. It must start with `tcp://` or `dns://`, such as `dns:///csi-service:9000` or `tcp://127.0.0.1:9000`. |
+   | `CSIDriverConfig.spec.nodeSocketOverride` | No | `unix://` path of the CSI node plugin socket on each worker. When the field is empty, the default is `unix:///var/lib/kubelet/plugins/[DriverName]/csi.sock`, where `[DriverName]` is `spec.driverName`. |
+
+   `spec.tls` is optional. When `tls.enabled` is true, `tls.usePodIdentity` must be true and `tls.serverName` must be set. Manual certificates are not supported.
+
+2. Confirm the object is stored and the Driver column matches `spec.driverName`.
+
+   ```bash
+   kubectl get csidriverconfig hostpath
+   ```
+
+   Example output:
+
+   ```console
+   NAME       DRIVER                 AGE
+   hostpath   hostpath.csi.k8s.io    20s
+   ```
